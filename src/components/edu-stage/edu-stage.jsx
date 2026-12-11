@@ -159,14 +159,15 @@ EduStageComponent.propTypes = {
   postVideo: PropTypes.string,
 }
 
-const mapStateToProps = (state, ownProps) => {
+const mapStateToProps = (state) => {
   const base = {
     slideIndex: state.scratchGui.eduLayer.index,
     slideCount: 0,
     isFullscreen: state.scratchGui.eduLayer.isFullscreen,
     isEnabled: state.scratchGui.eduLayer.enabled,
     imageSrc: '',
-    gameId: ownProps.match.params.eduId,
+    // Redux, not the URL: saving a lernspiel moves to /projekt/<id>
+    gameId: state.scratchGui.eduLayer.gameId,
     activeTabIndex: state.scratchGui.editorTab.activeTabIndex,
     caption: '',
   }

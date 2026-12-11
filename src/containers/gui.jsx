@@ -150,6 +150,7 @@ const mapStateToProps = (state) => ({
   layoutmode: state.scratchGui.layoutMode,
   saveProjectVisible: state.scratchGui.modals.saveProject,
   eduLayerActive: state.scratchGui.eduLayer.enabled,
+  eduId: state.scratchGui.eduLayer.gameId,
 })
 
 const logPageDisplay = (eduId, isNewProject, tab) => {
@@ -169,17 +170,14 @@ const mapDispatchToProps = (dispatch) => ({
 })
 
 const mergeProps = (stateProps, dispatchProps, ownProps) => {
-  const eduId = ownProps.match.params.eduId
-
   return {
     ...ownProps,
     ...stateProps,
     ...dispatchProps,
-    eduId,
     onActivateTab: (tab) => {
       // react-tabs also fires onSelect for the already active tab
       if (tab !== stateProps.activeTabIndex) {
-        logPageDisplay(eduId, ownProps.isNewProject, tab)
+        logPageDisplay(stateProps.eduId, ownProps.isNewProject, tab)
       }
       dispatchProps.onActivateTab(tab)
     },
