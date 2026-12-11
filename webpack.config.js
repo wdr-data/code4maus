@@ -240,6 +240,8 @@ module.exports = {
         {
           from: 'assets/blocks-media',
           to: 'static/blocks-media',
+          // Override same-named files from scratch-blocks/media
+          force: true,
         },
         {
           from: 'static',
