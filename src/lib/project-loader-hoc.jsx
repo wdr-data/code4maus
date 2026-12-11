@@ -3,6 +3,8 @@ import PropTypes from 'prop-types'
 
 import { connect } from 'react-redux'
 import { setProjectName, setProjectId } from '../reducers/project'
+import { loadGame } from '../reducers/edu-layer'
+import { gamesKeyed } from './edu/'
 import log from './log'
 import storage from './storage'
 import { TextDecoder } from 'text-encoding'
@@ -47,9 +49,16 @@ const ProjectLoaderHOC = function (WrappedComponent) {
       const prevProjectId = this.getProjectId(prevProps)
       const currProjectId = this.getProjectId(this.props)
 
-      if (prevProjectId !== currProjectId) {
-        this.loadProject(currProjectId)
+      if (prevProjectId === currProjectId) return
+
+      // The save HOC sets the new id before navigating to it, and only if no
+      // other navigation happened during the save, so the VM already holds
+      // this project
+      if (currProjectId === this.props.reduxProjectId) {
+        this.loadGeneration++
+        return
       }
+      this.loadProject(currProjectId)
     }
 
     componentWillUnmount() {
@@ -59,6 +68,7 @@ const ProjectLoaderHOC = function (WrappedComponent) {
     loadProject(id) {
       const generation = ++this.loadGeneration
       const isCurrent = () => generation === this.loadGeneration
+      const isSavedProject = !!this.props.match.params.projectId
       this.props.setProjectId(id)
 
       this.setState({ fetchingProject: true }, () =>
@@ -77,13 +87,25 @@ const ProjectLoaderHOC = function (WrappedComponent) {
             projectAsset.data.constructor == Uint8Array
               ? new TextDecoder().decode(projectAsset.data)
               : projectAsset.data.toString()
+          const data = JSON.parse(decodedData)
+          const custom = data.custom || {}
+
+          // Before setState, so the page view logged when loading finishes
+          // sees the restored lernspiel
+          if (isSavedProject) {
+            this.props.loadGame(
+              Object.prototype.hasOwnProperty.call(gamesKeyed, custom.eduId)
+                ? custom.eduId
+                : null,
+              custom.eduSlide
+            )
+          }
 
           this.setState({
             projectData: decodedData,
             fetchingProject: false,
           })
 
-          const data = JSON.parse(decodedData)
           if (data.custom) {
             this.props.setProjectName(data.custom.name)
           }
@@ -102,6 +124,8 @@ const ProjectLoaderHOC = function (WrappedComponent) {
       const {
         setProjectId, // eslint-disable-line no-unused-vars
         setProjectName, // eslint-disable-line no-unused-vars
+        loadGame, // eslint-disable-line no-unused-vars
+        reduxProjectId, // eslint-disable-line no-unused-vars
         ...componentProps
       } = this.props
 
@@ -115,16 +139,26 @@ const ProjectLoaderHOC = function (WrappedComponent) {
     }
   }
   ProjectLoaderComponent.propTypes = {
+    match: PropTypes.shape({
+      path: PropTypes.string,
+      params: PropTypes.shape({
+        eduId: PropTypes.string,
+        projectId: PropTypes.string,
+      }),
+    }).isRequired,
     projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     setProjectName: PropTypes.func.isRequired,
     setProjectId: PropTypes.func,
+    loadGame: PropTypes.func,
+    reduxProjectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   }
 
   return connect(
-    () => ({}),
+    (state) => ({ reduxProjectId: state.scratchGui.project.id }),
     (dispatch) => ({
       setProjectName: (name) => dispatch(setProjectName(name)),
       setProjectId: (id) => dispatch(setProjectId(id)),
+      loadGame: (gameId, index) => dispatch(loadGame(gameId, index)),
     })
   )(ProjectLoaderComponent)
 }

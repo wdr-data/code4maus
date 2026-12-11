@@ -7,6 +7,7 @@ import log from '../lib/log'
 
 import { openLoadingProject, closeLoadingProject } from '../reducers/modals'
 import { loadGame } from '../reducers/edu-layer'
+import { setProjectId } from '../reducers/project'
 
 /**
  * SBFileUploader component passes a file input, load handler and props to its child.
@@ -48,8 +49,7 @@ class SBFileUploader extends React.Component {
   }
   // called when user has finished selecting a file to upload
   handleChange(e) {
-    // Remove the hash if any (without triggering a hash change event or a reload)
-    history.replaceState({}, document.title, '.')
+    const eduActive = this.props.eduActive
     const reader = new FileReader()
     const thisFileInput = e.target
     reader.onload = () =>
@@ -63,7 +63,16 @@ class SBFileUploader extends React.Component {
           // Reset the file input after project is loaded
           // This is necessary in case the user wants to reload a project
           thisFileInput.value = null
-          history.pushState({}, document.title, '/projekt/neu')
+          // Inside a lernspiel, stay in it with the uploaded code
+          if (!eduActive) {
+            // Raw replaceState: a router navigation would trigger the unsaved
+            // project prompt. Keep the state so the router's history key stays.
+            window.history.replaceState(
+              window.history.state,
+              document.title,
+              '/projekt/neu'
+            )
+          }
         })
         .catch((error) => {
           log.warn(error)
@@ -78,7 +87,7 @@ class SBFileUploader extends React.Component {
         })
     if (thisFileInput.files) {
       // Don't attempt to load if no file was selected
-      this.props.onLoadingStarted()
+      this.props.onLoadingStarted(eduActive)
       reader.readAsArrayBuffer(thisFileInput.files[0])
     }
   }
@@ -113,6 +122,7 @@ SBFileUploader.propTypes = {
   canSave: PropTypes.bool, // eslint-disable-line react/no-unused-prop-types
   children: PropTypes.func,
   className: PropTypes.string,
+  eduActive: PropTypes.bool,
   onLoadingFinished: PropTypes.func,
   onLoadingStarted: PropTypes.func,
   onSuccess: PropTypes.func,
@@ -125,12 +135,18 @@ SBFileUploader.defaultProps = {
 }
 const mapStateToProps = (state) => ({
   vm: state.scratchGui.vm,
+  eduActive: state.scratchGui.eduLayer.enabled,
 })
 
 const mapDispatchToProps = (dispatch, _ownProps) => ({
   onLoadingFinished: () => dispatch(closeLoadingProject()),
-  onLoadingStarted: () => {
-    dispatch(loadGame(null, null))
+  onLoadingStarted: (eduActive) => {
+    if (!eduActive) {
+      dispatch(loadGame(null))
+    }
+    // Detach from the saved project before the VM clears the workspace, so
+    // saving the upload (or a failed, partial load) never overwrites it
+    dispatch(setProjectId(null))
     dispatch(openLoadingProject())
   },
 })

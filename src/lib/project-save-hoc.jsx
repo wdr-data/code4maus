@@ -40,12 +40,25 @@ const ProjectSaveHOC = (WrappedComponent) => {
       }
       this.isSaving = false
       this.requestCancelSave = false
+      // Incremented on every navigation; a save only updates the editor if
+      // no navigation happened while it ran
+      this.navGeneration = 0
 
       this.saveProject = this.saveProject.bind(this)
       this.saveAssets = this.saveAssets.bind(this)
       this.saveMeta = this.saveMeta.bind(this)
       this.handleProjectNameChange = this.handleProjectNameChange.bind(this)
       this.cancelSave = this.cancelSave.bind(this)
+    }
+    componentDidMount() {
+      this.unlistenHistory = history.listen(() => {
+        this.navGeneration++
+      })
+    }
+    componentWillUnmount() {
+      // The router can unmount us before our history listener runs
+      this.navGeneration++
+      this.unlistenHistory()
     }
     componentDidUpdate(prevProps) {
       if (prevProps.projectName !== this.props.projectName) {
@@ -71,10 +84,13 @@ const ProjectSaveHOC = (WrappedComponent) => {
       this.isSaving = true // used to immediately block multiple clicks
       this.setState({ isSaving: true }) // component state (async) used to reflect state on button
 
+      // Snapshot before the first await, so navigating during the asset
+      // uploads can't change what is saved or where
+      const request = this.buildSaveRequest()
       let errPromise
       try {
         await this.saveAssets()
-        await this.saveMeta()
+        await this.saveMeta(request)
       } catch (e) {
         if (!this.requestCancelSave) {
           console.warn("error in saving:", e)
@@ -133,18 +149,27 @@ const ProjectSaveHOC = (WrappedComponent) => {
           })
       )
     }
-    async saveMeta() {
-      if (this.requestCancelSave) {
-        return
-      }
-
+    buildSaveRequest() {
+      const { routeProject, projectId, eduGameId, eduSlide } = this.props
       const payload = {
         data: this.props.vm.toJSON(),
         name: this.state.nameInput,
         userId: this.props.userId,
       }
-      if (this.props.routeProject) {
-        payload.id = this.props.routeProject
+      // An upload resets the Redux id, so the next save creates a new project
+      // instead of overwriting the one in the URL
+      if (routeProject && routeProject === projectId) {
+        payload.id = routeProject
+      }
+      if (this.props.isEduGame && eduGameId) {
+        payload.eduId = eduGameId
+        payload.eduSlide = eduSlide
+      }
+      return { payload, navGeneration: this.navGeneration }
+    }
+    async saveMeta({ payload, navGeneration }) {
+      if (this.requestCancelSave) {
+        return
       }
 
       const res = await fetch('/api/saveProject', {
@@ -165,13 +190,13 @@ const ProjectSaveHOC = (WrappedComponent) => {
         throw new Error(`Saving failed: ${resObj.error}`)
       }
 
-      if (this.requestCancelSave) {
+      if (this.requestCancelSave || navGeneration !== this.navGeneration) {
         return
       }
 
       this.props.dispatch(setProjectUnchanged())
-      this.props.dispatch(setProjectName(this.state.nameInput))
-      if (this.props.routeProject !== resObj.id) {
+      this.props.dispatch(setProjectName(payload.name))
+      if (payload.id !== resObj.id) {
         this.props.dispatch(setProjectId(resObj.id))
         history.push(projectUrl(resObj.id))
       }
@@ -192,6 +217,8 @@ const ProjectSaveHOC = (WrappedComponent) => {
       /* eslint-disable no-unused-vars */
       const {
         isEduGame,
+        eduGameId,
+        eduSlide,
         projectId,
         projectName,
         dispatch,
@@ -218,6 +245,8 @@ const ProjectSaveHOC = (WrappedComponent) => {
 
   ProjectSaveComponent.propTypes = {
     isEduGame: PropTypes.bool,
+    eduGameId: PropTypes.string,
+    eduSlide: PropTypes.number,
     projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     projectName: PropTypes.string,
     userId: PropTypes.string,
@@ -228,6 +257,8 @@ const ProjectSaveHOC = (WrappedComponent) => {
 
   const mapStateToProps = (state, ownProps) => ({
     isEduGame: state.scratchGui.eduLayer.enabled,
+    eduGameId: state.scratchGui.eduLayer.gameId,
+    eduSlide: state.scratchGui.eduLayer.index,
     projectId: state.scratchGui.project.id,
     projectName: state.scratchGui.project.name,
     routeProject: ownProps.match.params.projectId || null,

@@ -6,7 +6,7 @@ const s3 = initS3()
 const getKey = (user, path = 'index.json') => `data/projects/${user}/${path}`
 
 export const handler = async (event) => {
-  const { data, id, name, userId } = JSON.parse(event.body)
+  const { data, id, name, userId, eduId, eduSlide } = JSON.parse(event.body)
   if (!data || !name || !userId) {
     return respond.error(400, 'Parameters missing in request.')
   }
@@ -17,6 +17,13 @@ export const handler = async (event) => {
   const cleanedData = JSON.parse(data)
   cleanedData.meta.agent = ''
   cleanedData.custom = { name }
+  // Lernspiel to restore on load; invalid values are dropped, not rejected
+  if (typeof eduId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(eduId)) {
+    cleanedData.custom.eduId = eduId
+    if (Number.isInteger(eduSlide) && eduSlide >= 0 && eduSlide <= 999) {
+      cleanedData.custom.eduSlide = eduSlide
+    }
+  }
 
   try {
     await s3

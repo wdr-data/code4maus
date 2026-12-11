@@ -40,13 +40,19 @@ export default function (state = initialState, action) {
         ...state,
         isFullscreen: !state.isFullscreen,
       }
-    case LOAD_GAME:
+    case LOAD_GAME: {
+      const spec = gamesKeyed[action.gameId]
+      const index =
+        spec && Number.isInteger(action.index)
+          ? Math.min(Math.max(action.index, 0), spec.slides.length - 1)
+          : 0
       return {
         ...state,
-        index: 0,
+        index,
         enabled: action.gameId !== null,
         gameId: action.gameId,
       }
+    }
     default:
       return state
   }
@@ -72,9 +78,10 @@ export function toggleFullscreen() {
 
 export const eduLayerInitialState = initialState
 
-export function loadGame(gameId) {
+export function loadGame(gameId, index = 0) {
   return {
     type: LOAD_GAME,
     gameId,
+    index,
   }
 }
